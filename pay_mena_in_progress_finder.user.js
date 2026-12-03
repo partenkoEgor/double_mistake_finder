@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pay_mena In Progress Finder
 // @namespace    http://tampermonkey.net/
-// @version      1.2.0
+// @version      1.3.0
 // @description  Список тикетов в статусе In progress: кто последним работал с тикетом (Admin username, для pay_mena_* — ФИО и должность), Inside comment, даты; Excel с листами Waiting for / pay_mena / pay_mena_antifraud / pay_support_mena / pay_cm_mena / Остальные
 // @match        *://th-managment.com/*
 // @match        *://*.th-managment.com/*
@@ -943,7 +943,7 @@ window.__pm_ipf_loaded = true;
 // ════════════════════════════════════════════════════
 // КОНФИГ
 // ════════════════════════════════════════════════════
-var VERSION       = '1.2.0';
+var VERSION       = '1.3.0';
 var DELAY_MIN     = 200;
 var DELAY_MAX     = 600;
 var DELAY_STEP    = 50;
@@ -1066,8 +1066,9 @@ function _applyCapture(url, payload){
 // ════════════════════════════════════════════════════
 GM_addStyle(`
 /* Кнопка-«таблетка» как у Bulk Approve BETA; левый нижний угол, над кнопкой Double Mistakes */
-#ipf-fab{position:fixed;left:16px;bottom:132px;z-index:2147483647;display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;background:rgba(12,18,35,.9);border:1px solid rgba(90,170,255,.5);color:#9cc9ff;font:600 13px system-ui,Arial,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25);user-select:none;}
-#ipf-fab .dot{width:7px;height:7px;border-radius:50%;background:#5aa9ff;}
+#ipf-fab{position:fixed;left:16px;bottom:132px;z-index:2147483647;display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;background:rgba(12,18,35,.9);border:1px solid rgba(90,169,255,.55);color:#b5d8ff;font:600 13px system-ui,Arial,sans-serif;line-height:1.2;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25);user-select:none;white-space:nowrap;}
+#ipf-fab:hover{border-color:#5aa9ff;box-shadow:0 4px 14px rgba(0,0,0,.3),0 0 10px rgba(90,169,255,.35);}
+#ipf-fab .dot{width:7px;height:7px;border-radius:50%;background:#5aa9ff;flex-shrink:0;}
 #ipf-fab.running .dot{animation:ipfpulse 1.2s ease-in-out infinite;}
 @keyframes ipfpulse{0%,100%{opacity:1;}50%{opacity:.3;}}
 #ipf-wrap{position:fixed;inset:0;z-index:2147483646;background:rgba(4,8,18,.6);display:none;align-items:center;justify-content:center;}
