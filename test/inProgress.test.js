@@ -97,4 +97,31 @@ test('In progress: дата создания для списка ID — сама
   assert.strictEqual(r.admin, 'pay_mena_646');
 });
 
+test('Расшифровка pay_mena: команда // должность // ФИО, логин, ушедшие, чужие логины', function(){
+  var S = {159:['shlyaptsev.v','Team A','L2 PS Group Lead','Шляпцев Владислав',''],
+           678:['gazizov.a','Team A','Платежник','Газизов Азат','не работает'],
+           156:['shilkov.v','','','',''],
+           1:['AbishevaF','','','','переведен']};
+  assert.strictEqual(D.staffLabel('pay_mena_159', S), 'Team A // L2 PS Group Lead // Шляпцев Владислав');
+  assert.strictEqual(D.staffLabel('PAY_MENA_159 ', S), 'Team A // L2 PS Group Lead // Шляпцев Владислав');
+  assert.strictEqual(D.staffLabel('pay_mena_678', S), 'Team A // Платежник // Газизов Азат // не работает');
+  assert.strictEqual(D.staffLabel('pay_mena_156', S), 'shilkov.v');
+  assert.strictEqual(D.staffLabel('pay_mena_1', S), 'AbishevaF // переведен');
+  assert.strictEqual(D.staffLabel('pay_mena_9999', S), '');
+  assert.strictEqual(D.staffLabel('pay_mena_antifraud_5', S), '');
+  assert.strictEqual(D.staffLabel('pay_cm_mena_12', S), '');
+  assert.strictEqual(D.staffLabel('', S), '');
+});
+
+test('Справочник pay_mena: номера 1–778 есть, у известных людей команда, должность и ФИО', function(){
+  var S = D.PAY_MENA_STAFF;
+  for(var n = 1; n <= 778; n++) assert.ok(S[n] && S[n][0], 'pay_mena_' + n);
+  assert.strictEqual(D.staffLabel('pay_mena_442'), 'Monitoring // Monitoring Specialist // Партенко Егор');
+  assert.strictEqual(D.staffLabel('pay_mena_221'), 'QC Team A // QC Specialist MT // Ефимова Алина');
+  assert.strictEqual(D.staffLabel('pay_mena_313'), 'T&A // T&A Specialist Education // Васина Алина');
+  assert.strictEqual(D.staffLabel('pay_mena_666'), 'Team A // Платежник MRU1 // Каримова Азалия');
+  assert.strictEqual(D.staffLabel('pay_mena_708'), 'Team B // Оператор Основа чатов БТ-ПС // Путилов Даниил');
+  assert.strictEqual(D.staffLabel('pay_mena_246'), 'Team B // L2 PS Supervisor (API) // Куклева Виктория');
+});
+
 console.log('\n' + passed + ' тестов пройдено');
