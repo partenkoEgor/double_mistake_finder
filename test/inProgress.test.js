@@ -97,4 +97,28 @@ test('In progress: дата создания для списка ID — сама
   assert.strictEqual(r.admin, 'pay_mena_646');
 });
 
+test('Расшифровка pay_mena: ФИО и должность, логин, ушедшие, чужие логины', function(){
+  var S = {159:['shlyaptsev.v','Шляпцев Владислав','L2 PS Group Lead (Team A)',''],
+           156:['shilkov.v','','',''],
+           1:['AbishevaF','','','переведен'],
+           2:['AlkasemR_web','','','не работает']};
+  assert.strictEqual(D.staffLabel('pay_mena_159', S), 'Шляпцев Владислав — L2 PS Group Lead (Team A)');
+  assert.strictEqual(D.staffLabel('PAY_MENA_159 ', S), 'Шляпцев Владислав — L2 PS Group Lead (Team A)');
+  assert.strictEqual(D.staffLabel('pay_mena_156', S), 'shilkov.v');
+  assert.strictEqual(D.staffLabel('pay_mena_1', S), 'AbishevaF — переведен');
+  assert.strictEqual(D.staffLabel('pay_mena_2', S), 'AlkasemR_web — не работает');
+  assert.strictEqual(D.staffLabel('pay_mena_9999', S), '');
+  assert.strictEqual(D.staffLabel('pay_mena_antifraud_5', S), '');
+  assert.strictEqual(D.staffLabel('pay_cm_mena_12', S), '');
+  assert.strictEqual(D.staffLabel('', S), '');
+});
+
+test('Справочник pay_mena: номера 1–778 есть, у известных людей ФИО и должность', function(){
+  var S = D.PAY_MENA_STAFF;
+  for(var n = 1; n <= 778; n++) assert.ok(S[n] && S[n][0], 'pay_mena_' + n);
+  assert.strictEqual(D.staffLabel('pay_mena_442'), 'Партенко Егор — Monitoring Specialist');
+  assert.strictEqual(D.staffLabel('pay_mena_221'), 'Ефимова Алина — Quality Control Team (Team A, MT)');
+  assert.strictEqual(D.staffLabel('pay_mena_313'), 'Васина Алина — T&A Specialist Education');
+});
+
 console.log('\n' + passed + ' тестов пройдено');
