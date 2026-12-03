@@ -532,7 +532,7 @@ var PAY_MENA_STAFF = {
   508:["kovalev.iv","","","не работает"],
   509:["malikova.e","","",""],
   510:["esimova.a","","","не работает"],
-  511:["ushakov.ar","Ушаков Артур","Оператор (Team B, MONSTA API/PSP)","переведен"],
+  511:["ushakov.ar","Ушаков Артур","Оператор (Team B, MONSTA API/PSP)",""],
   512:["zholmukhamedov.t","","","не работает"],
   513:["belov.f","","","не работает"],
   514:["sagambaev.t","","","не работает"],
