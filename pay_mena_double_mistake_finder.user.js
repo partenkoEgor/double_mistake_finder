@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pay_mena Double Mistake Finder
 // @namespace    http://tampermonkey.net/
-// @version      2.1.0
+// @version      2.2.0
 // @description  Ищет тикеты, где Approved (M) 2+ раза возвращали в Sent for processing (M) с комментарием "Sir, please attach the approved transaction..."
 // @match        *://th-managment.com/*
 // @match        *://*.th-managment.com/*
@@ -137,7 +137,7 @@ window.__pm_dmf_loaded = true;
 // ════════════════════════════════════════════════════
 // КОНФИГ
 // ════════════════════════════════════════════════════
-var VERSION       = '2.1.0';
+var VERSION       = '2.2.0';
 var DELAY_MIN     = 200;
 var DELAY_MAX     = 600;
 var DELAY_STEP    = 50;
@@ -300,8 +300,9 @@ function _applyCapture(url, payload){
 // ════════════════════════════════════════════════════
 GM_addStyle(`
 /* Кнопка-«таблетка» как у Bulk Approve BETA; левый нижний угол над шестерёнкой меню, чтобы не перекрывать его кнопку справа */
-#dmf-fab{position:fixed;left:16px;bottom:90px;z-index:2147483647;display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;background:rgba(12,18,35,.9);border:1px solid rgba(255,110,90,.5);color:#ffb3a6;font:600 13px system-ui,Arial,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25);user-select:none;}
-#dmf-fab .dot{width:7px;height:7px;border-radius:50%;background:#ff6e5a;}
+#dmf-fab{position:fixed;left:16px;bottom:90px;z-index:2147483647;display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;background:rgba(12,18,35,.9);border:1px solid rgba(255,110,90,.55);color:#ffbeb5;font:600 13px system-ui,Arial,sans-serif;line-height:1.2;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25);user-select:none;white-space:nowrap;}
+#dmf-fab:hover{border-color:#ff6e5a;box-shadow:0 4px 14px rgba(0,0,0,.3),0 0 10px rgba(255,110,90,.35);}
+#dmf-fab .dot{width:7px;height:7px;border-radius:50%;background:#ff6e5a;flex-shrink:0;}
 #dmf-fab.running .dot{animation:dmfpulse 1.2s ease-in-out infinite;}
 @keyframes dmfpulse{0%,100%{opacity:1;}50%{opacity:.3;}}
 #dmf-wrap{position:fixed;inset:0;z-index:2147483646;background:rgba(4,8,18,.6);display:none;align-items:center;justify-content:center;}
