@@ -120,6 +120,7 @@ test('Справочник pay_mena: номера 1–778 есть, у изве�
   assert.strictEqual(D.staffLabel('pay_mena_221'), 'Ефимова Алина — Quality Control Team (Team A, MT)');
   assert.strictEqual(D.staffLabel('pay_mena_313'), 'Васина Алина — T&A Specialist Education');
   assert.strictEqual(D.staffLabel('pay_mena_666'), 'Каримова Азалия — Платежник (Team A, MRU1)');
+  assert.strictEqual(D.staffLabel('pay_mena_708'), 'Путилов Даниил — Оператор (Team B, Основа чатов БТ-ПС)');
   assert.strictEqual(D.staffLabel('pay_mena_678'), 'Газизов Азат — Платежник (Team A) — не работает');
 });
 
