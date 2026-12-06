@@ -124,4 +124,28 @@ test('Справочник pay_mena: номера 1–778 есть, у изве�
   assert.strictEqual(D.staffLabel('pay_mena_246'), 'Team B // L2 PS Supervisor (API) // Куклева Виктория');
 });
 
+test('Бот_ПК: свой лист с приоритетом над Waiting for', function(){
+  assert.strictEqual(D.inProgressGroup('Бот_ПК', 'Waiting for PS'), 'bot');
+  assert.strictEqual(D.inProgressGroup('бот_пк_2', ''), 'bot');
+  assert.strictEqual(D.inProgressGroup('pay_mena_1', 'Waiting for PS'), 'waiting');
+});
+
+test('In progress 12ч+: BT M / SMP M у pay_mena_N без изменений 12+ часов', function(){
+  var now = new Date('2026-12-06T12:00:00');
+  function f(id, type, st, adm, c, d){ return {ticketId:id, ticketType:type, status:st, admin:adm, comment:c, date:d}; }
+  var r = D.monitoring12h([
+    f('1', 'BT M',  'In progress (M)', 'pay_mena_5',    'x',              '2026-12-05 20:00:00'), // 16 ч — да
+    f('2', 'BT M',  'In progress (M)', 'pay_mena_5',    'x',              '2026-12-06 08:00:00'), // 4 ч — нет
+    f('3', 'SMP M', 'In progress (M)', 'pay_mena_5',    'Waiting for TA', '2026-12-01 08:00:00'), // waiting for TA — нет
+    f('4', 'API M', 'In progress (M)', 'pay_mena_5',    'x',              '2026-12-01 08:00:00'), // другой тип — нет
+    f('5', 'BT M',  'In progress (M)', 'pay_cm_mena_5', 'x',              '2026-12-01 08:00:00'), // не pay_mena — нет
+    f('6', 'SMP M', 'In progress',     'pay_mena_9',    'Waiting for PS', '2026-12-01 08:00:00'), // waiting for PS — да
+    f('7', 'BT M',  'Approved (M)',    'pay_mena_9',    'x',              '2026-12-01 08:00:00'), // не In progress — нет
+    f('1', 'BT M',  'In progress (M)', 'pay_mena_5',    'x',              '2026-12-05 20:00:00')  // дубль — нет
+  ], now);
+  assert.deepStrictEqual(r.map(function(x){ return x.ticket.ticketId; }), ['1', '6']);
+  assert.strictEqual(r[0].hours, 16);
+  assert.strictEqual(r[1].hours, 124);
+});
+
 console.log('\n' + passed + ' тестов пройдено');

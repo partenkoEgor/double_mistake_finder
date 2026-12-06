@@ -1,12 +1,14 @@
 // ==UserScript==
 // @name         pay_mena In Progress Finder
 // @namespace    http://tampermonkey.net/
-// @version      1.3.0
+// @version      1.4.0
 // @description  Список тикетов в статусе In progress: кто последним работал с тикетом (Admin username, для pay_mena_* — ФИО и должность), Inside comment, даты; Excel с листами Waiting for / pay_mena / pay_mena_antifraud / pay_support_mena / pay_cm_mena / Остальные
 // @match        *://th-managment.com/*
 // @match        *://*.th-managment.com/*
 // @match        *://webmanegment.com/*
 // @match        *://*.webmanegment.com/*
+// @match        *://my-managment.com/*
+// @match        *://*.my-managment.com/*
 // @require      https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js
 // @grant        GM_addStyle
 // @run-at       document-idle
@@ -892,7 +894,8 @@ var Detector = (function(){
   }
 
   // Лист Excel для тикета In progress:
-  //   'waiting'          — в Inside comment есть «waiting for» (регистр не важен), кто бы ни был админ;
+  //   'bot'              — Admin username содержит «Бот_ПК», приоритет над Waiting for;
+  //   'waiting'          — в Inside comment есть «waiting for» (регистр не важен), кроме Бот_ПК;
   //   'pay_mena' / 'pay_mena_antifraud' / 'pay_support_mena' / 'pay_cm_mena' — по Admin username <префикс>_<номер>;
   //   'other'            — все остальные (в том числе пустой Admin username).
   var IP_GROUPS = [
@@ -902,8 +905,9 @@ var Detector = (function(){
     {key:'pay_cm_mena',      re:/^pay_cm_mena_\d+$/i}
   ];
   function inProgressGroup(admin, comment){
-    if(norm(comment).indexOf('waiting for') !== -1) return 'waiting';
     var login = str(admin);
+    if(/бот_пк/i.test(login)) return 'bot';
+    if(norm(comment).indexOf('waiting for') !== -1) return 'waiting';
     for(var i = 0; i < IP_GROUPS.length; i++) if(IP_GROUPS[i].re.test(login)) return IP_GROUPS[i].key;
     return 'other';
   }
@@ -925,7 +929,36 @@ var Detector = (function(){
     return parts.join(' // ');
   }
 
+  // Дополнительная выборка Monitoring: без изменения основной группировки.
+  function monitoring12h(found, exportedAt){
+    var result = [], seen = Object.create(null);
+    var now = exportedAt.getTime();
+    (found || []).forEach(function(f){
+      var type = norm(f.ticketType), status = norm(f.status), login = str(f.admin);
+      if(type !== 'bt m' && type !== 'smp m') return;
+      if(status !== 'in progress' && status !== 'in progress m') return;
+      if(!/^pay_mena_\d+$/i.test(login)) return;
+      if(/\bwaiting for (?:op|ta|t a|mn|agent)\b/.test(norm(f.comment))) return;
+      var date = parseDate(f.date);
+      if(!date || !isFinite(now)) return;
+      var ms = now - date.getTime();
+      if(ms < 12 * 3600000) return;
+      var id = str(f.ticketId);
+      if(!id || seen[id]) return;
+      seen[id] = true;
+      result.push({ticket:f, hours:ms / 3600000});
+    });
+    return result.sort(function(a,b){
+      var aa = str(a.ticket.admin).toLowerCase(), bb = str(b.ticket.admin).toLowerCase();
+      var am = /^pay_mena_(\d+)$/.exec(aa), bm = /^pay_mena_(\d+)$/.exec(bb);
+      if(am && bm && Number(am[1]) !== Number(bm[1])) return Number(am[1]) - Number(bm[1]);
+      if(!!am !== !!bm) return am ? -1 : 1;
+      return aa.localeCompare(bb) || b.hours - a.hours || str(a.ticket.ticketId).localeCompare(str(b.ticket.ticketId));
+    });
+  }
+
   return {
+    monitoring12h: monitoring12h,
     norm: norm, normalizeHistory: normalizeHistory, isInProgress: isInProgress,
     analyzeInProgress: analyzeInProgress, inProgressGroup: inProgressGroup,
     staffLabel: staffLabel, PAY_MENA_STAFF: PAY_MENA_STAFF
@@ -943,7 +976,7 @@ window.__pm_ipf_loaded = true;
 // ════════════════════════════════════════════════════
 // КОНФИГ
 // ════════════════════════════════════════════════════
-var VERSION       = '1.3.0';
+var VERSION       = '1.4.0';
 var DELAY_MIN     = 200;
 var DELAY_MAX     = 600;
 var DELAY_STEP    = 50;
@@ -1626,6 +1659,25 @@ function xcs(bg, fg){ return {font:{color:{rgb:fg || XC.DT},name:'Arial',sz:10},
 // rowStyle(i) → [bg, fg] для строки данных i (0-based)
 function makeSheet(wb, name, hdr, rows, widths, rowStyle){
   var ws = XLSX.utils.aoa_to_sheet([hdr].concat(rows));
+  var commentCol = hdr.indexOf('Inside comment');
+  var compact = commentCol >= 0;
+  if(compact){
+    // Ширина по содержимому без переноса, кроме комментариев (фиксированная ширина).
+    var measure = document.createElement('canvas').getContext('2d');
+    function textWidth(value, bold){
+      var text = String(value == null ? '' : value);
+      if(measure) measure.font = (bold ? 'bold ' : '') + '10pt Arial';
+      return text.split(/\r\n|\r|\n/).reduce(function(max, line){
+        return Math.max(max, measure ? measure.measureText(line).width : line.length * 8);
+      }, 0);
+    }
+    widths = widths.map(function(w, c){
+      if(c === commentCol) return w;
+      var px = textWidth(hdr[c], true) + 22; // место для стрелки фильтра
+      rows.forEach(function(row){ px = Math.max(px, textWidth(row[c], false) + 8); });
+      return Math.min(254, Math.max(w, Math.ceil(px / 6)));
+    });
+  }
   ws['!cols'] = widths.map(function(w){ return {wch:w}; });
   var rng = XLSX.utils.decode_range(ws['!ref']);
   for(var r = 0; r <= rng.e.r; r++){
@@ -1634,7 +1686,14 @@ function makeSheet(wb, name, hdr, rows, widths, rowStyle){
       var a = XLSX.utils.encode_cell({r:r, c:c});
       if(!ws[a]) ws[a] = {t:'s', v:''};
       ws[a].s = r === 0 ? xhdr() : xcs(st ? st[0] : (r % 2 === 0 ? XC.alt : XC.W), st ? st[1] : XC.DT);
+      if(compact){
+        ws[a].s.alignment.wrapText = false;
+        ws[a].s.alignment.vertical = 'center';
+      }
     }
+  }
+  if(compact){
+    ws['!rows'] = [hdr].concat(rows).map(function(row, i){ return {hpt:i ? 18 : 23}; });
   }
   ws['!freeze'] = {xSplit:0, ySplit:1};
   ws['!autofilter'] = {ref:XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:0,c:hdr.length - 1}})};
@@ -1655,10 +1714,25 @@ function summaryHead(){
 // Excel: листы по Inside comment / Admin username + Сводка
 function buildXLSX(){
   var wb = XLSX.utils.book_new();
+  var exportedAt = new Date();
   var found = state.found.slice().sort(function(a, b){
     return String(a.admin).localeCompare(String(b.admin)) || String(a.ticketId).localeCompare(String(b.ticketId));
   });
-  // Листы: сначала «waiting for» в Inside comment, остальные — по префиксу Admin username.
+  // Отдельная первая вкладка Monitoring (тикеты остаются и на исходных листах).
+  var monitoring = Detector.monitoring12h(found, exportedAt);
+  var mhdr = ['Ticket ID','Ticket type','GEO','User ID','Subagent','Referral','Agent','Department','Admin username',
+    'Сотрудник (команда // должность // ФИО)','Inside comment','Дата создания','Последнее изменение','External status','Часов без изменений'];
+  var mwidths = [11, 9, 14, 12, 33, 21, 20, 13, 23, 44, 44, 22, 22, 21, 17];
+  var mrows = monitoring.map(function(item){
+    var f = item.ticket;
+    return [f.ticketId, f.ticketType, f.country, f.userId, f.subagent, f.referral, f.agent, f.department,
+      f.admin, f.staff || '', f.comment, f.createdAt, f.date, f.status, Math.floor(item.hours * 100) / 100];
+  });
+  makeSheet(wb, 'In progress 12ч+', mhdr, mrows, mwidths);
+  var mw = wb.Sheets['In progress 12ч+'];
+  // Фильтр на всю таблицу Monitoring.
+  mw['!autofilter'] = {ref:mw['!ref']};
+  // Листы: Бот_ПК — отдельная группа с приоритетом; для остальных Waiting for и префикс Admin username.
   // Лист создаётся всегда, даже пустой, чтобы набор листов не менялся от выгрузки к выгрузке.
   var SHEETS = [
     {key:'waiting',          name:'Waiting for',          label:'Inside comment с «waiting for»', staff:true},
@@ -1666,6 +1740,7 @@ function buildXLSX(){
     {key:'pay_mena_antifraud', name:'pay_mena_antifraud', label:'Admin username pay_mena_antifraud_*'},
     {key:'pay_support_mena', name:'pay_support_mena',     label:'Admin username pay_support_mena_*'},
     {key:'pay_cm_mena',      name:'pay_cm_mena',          label:'Admin username pay_cm_mena_*'},
+    {key:'bot',              name:'Бот_ПК',               label:'Admin username содержит Бот_ПК'},
     {key:'other',            name:'Остальные',            label:'Остальные Admin username'}
   ];
   var groups = {};
@@ -1674,10 +1749,10 @@ function buildXLSX(){
   // На листах pay_mena и Waiting for справа от Admin username — колонка с ФИО и должностью (только для pay_mena_<N>)
   SHEETS.forEach(function(sh){
     var hdr = ['Ticket ID','Ticket type','GEO','User ID','Subagent','Referral','Agent','Department','Admin username'];
-    var widths = [14, 12, 12, 14, 22, 16, 22, 14, 26];
+    var widths = [11, 9, 14, 12, 33, 21, 20, 13, 26];
     if(sh.staff){ hdr.push('Сотрудник (команда // должность // ФИО)'); widths.push(44); }
     hdr = hdr.concat(['Inside comment','Дата создания','Последнее изменение','External status']);
-    widths = widths.concat([60, 20, 20, 18]);
+    widths = widths.concat([44, 22, 22, 21]);
     makeSheet(wb, sh.name, hdr,
       groups[sh.key].map(function(f){
         var row = [f.ticketId, f.ticketType, f.country, f.userId, f.subagent, f.referral, f.agent, f.department, f.admin];
@@ -1697,7 +1772,7 @@ function buildXLSX(){
     ['В статусе In progress', found.length],
     ['Уже не In progress (пропущены)', state.notInProgress],
     ['Пропущено (ошибка загрузки)', state.skipped],
-    ['Дата выгрузки', new Date().toLocaleString('ru-RU')],
+    ['Дата выгрузки', exportedAt.toLocaleString('ru-RU')],
     ['', ''],
     ['По листам', 'Тикетов']
   ]).concat(SHEETS.map(function(sh){ return [sh.name + ' — ' + sh.label, groups[sh.key].length]; }))
@@ -1708,8 +1783,49 @@ function buildXLSX(){
   makeSheet(wb, 'Сводка', ['Показатель', 'Значение'], summary, [40, 30]);
 
   var fn = 'in_progress_' + new Date().toISOString().slice(0, 10) + '.xlsx';
-  XLSX.writeFile(wb, fn);
+  writeFrozenXLSX(wb, fn);
   return fn;
+}
+
+// xlsx-js-style 1.2.0 не записывает !freeze. Добавляем pane в готовый XLSX
+// через уже включённый в XLSX CFB, без сторонних библиотек и сетевых запросов.
+function frozenWorkbookBytes(wb){
+  var raw = XLSX.write(wb, {bookType:'xlsx', type:'array', compression:true});
+  var zip = XLSX.CFB.read(new Uint8Array(raw), {type:'array'});
+  wb.SheetNames.forEach(function(name, i){
+    var entry = XLSX.CFB.find(zip, '/xl/worksheets/sheet' + (i + 1) + '.xml');
+    if(!entry) throw new Error('Не найден лист XLSX: ' + name);
+    // XML sheetViews находится до данных. Работаем с байтами, чтобы не менять UTF-8.
+    var bytes = entry.content;
+    var prefix = '', limit = Math.min(bytes.length, 8192);
+    for(var j = 0; j < limit; j++) prefix += String.fromCharCode(bytes[j]);
+    var match = /<sheetView\b([^>]*?)\/>/.exec(prefix);
+    if(!match){
+      if(/<pane\b[^>]*state="frozen"/.test(prefix)) return;
+      throw new Error('Не найден sheetView XLSX: ' + name);
+    }
+    var pane = '<sheetView' + match[1] + '><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
+      '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView>';
+    var patch = Uint8Array.from(pane, function(ch){ return ch.charCodeAt(0); });
+    var start = match.index, end = start + match[0].length;
+    var out = new Uint8Array(bytes.length + patch.length - match[0].length);
+    out.set(bytes.subarray(0, start));
+    out.set(patch, start);
+    out.set(bytes.subarray(end), start + patch.length);
+    entry.content = out;
+    entry.size = out.length;
+  });
+  return XLSX.CFB.write(zip, {type:'array', fileType:'zip', compression:true});
+}
+function writeFrozenXLSX(wb, name){
+  var bytes = frozenWorkbookBytes(wb);
+  var url = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  var link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  try { link.click(); }
+  finally { link.remove(); setTimeout(function(){ URL.revokeObjectURL(url); }, 60000); }
 }
 
 setTimeout(updateApplyState, 1500);
