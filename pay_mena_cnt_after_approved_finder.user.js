@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         pay_mena CNT after Approved Finder
 // @namespace    http://tampermonkey.net/
-// @version      1.0.0
-// @description  Ищет тикеты, где после статуса Approved позже выставили Create new Transaction (ошибка очередности статусов): подсвечивает их в таблице на экране, показывает список в панели и выгружает Excel (Ошибки / Детализация / Сводка)
+// @version      1.1.0
+// @description  Ищет тикеты, где после статуса Approved или Credited to another account позже выставили Create new Transaction (ошибка очередности статусов): подсвечивает их в таблице на экране, показывает список в панели и выгружает Excel (Ошибки / Детализация / Сводка)
 // @match        *://th-managment.com/*
 // @match        *://*.th-managment.com/*
 // @match        *://webmanegment.com/*
@@ -71,6 +71,10 @@ var Detector = (function(){
 
   // «Approved» / «Approved (M)» — у разных типов тикета свой статус, название начинается одинаково
   function isApproved(status){ return /^approved\b/.test(norm(status)); }
+  // «Credited to another account (M)» — после него Create new Transaction тоже ошибка (с 1.1.0)
+  function isCredited(status){ return /^credited to another account\b/.test(norm(status)); }
+  // Статус, после которого Create new Transaction ставить нельзя
+  function isFinal(status){ return isApproved(status) || isCredited(status); }
   // «Create new Transaction» (с «(M)» и без, регистр не важен)
   function isCnt(status){ return /^create new transaction\b/.test(norm(status)); }
   // Create new Transaction ищем и во внешнем, и во внутреннем статусе строки истории
@@ -81,7 +85,8 @@ var Detector = (function(){
     return '';
   }
 
-  // Ошибка: в истории есть Approved, а ПОЗЖЕ — Create new Transaction.
+  // Ошибка: в истории есть Approved или Credited to another account (дальше — «Approved»),
+  // а ПОЗЖЕ — Create new Transaction. В эпизоде поле approved — строка этого статуса.
   // Один эпизод = Approved → первый Create new Transaction после него. Несколько CNT подряд
   // без нового Approved считаются одним эпизодом; новый Approved и снова CNT — второй эпизод.
   // Возвращает null для пустой истории.
@@ -90,7 +95,7 @@ var Detector = (function(){
     if(!rows.length) return null;
     var episodes = [], lastApproved = null, open = false;
     rows.forEach(function(r){
-      if(isApproved(r.status)){ lastApproved = r; open = true; return; }
+      if(isFinal(r.status)){ lastApproved = r; open = true; return; }
       if(open && rowIsCnt(r)){
         episodes.push({approved: lastApproved, cnt: r});
         open = false;
@@ -114,7 +119,7 @@ var Detector = (function(){
 
   return {
     norm: norm, normalizeHistory: normalizeHistory,
-    isApproved: isApproved, isCnt: isCnt, analyze: analyze
+    isApproved: isApproved, isCredited: isCredited, isFinal: isFinal, isCnt: isCnt, analyze: analyze
   };
 })();
 
@@ -129,7 +134,7 @@ window.__pm_cnf_loaded = true;
 // ════════════════════════════════════════════════════
 // КОНФИГ
 // ════════════════════════════════════════════════════
-var VERSION       = '1.0.0';
+var VERSION       = '1.1.0';
 var DELAY_MIN     = 150;
 var DELAY_MAX     = 600;
 var DELAY_STEP    = 50;
@@ -425,7 +430,7 @@ function makeDraggable(el, storeKey, opts) {
 var fab = document.createElement('button');
 fab.id = 'cnf-fab';
 fab.title = 'Alt+C — открыть/закрыть';
-fab.innerHTML = '<span class="dot"></span><span>CNT после Approved</span><span class="cnt" id="cnf-fab-cnt">0</span>';
+fab.innerHTML = '<span class="dot"></span><span>CNT после Approved/Credited</span><span class="cnt" id="cnf-fab-cnt">0</span>';
 document.body.appendChild(fab);
 makeDraggable(fab, 'cnf-fab-pos');
 
@@ -433,7 +438,7 @@ var wrap = document.createElement('div');
 wrap.id = 'cnf-wrap';
 wrap.innerHTML =
   '<div id="cnf-panel">' +
-    '<div id="cnf-hdr"><span class="t">🚩 Create new Transaction после Approved</span><span class="v">' + VERSION + '</span><div class="cnf-zoom" title="Масштаб окна (клик по % — сброс)"><button id="cnf-zoom-out">−</button><span id="cnf-zoom-val">100%</span><button id="cnf-zoom-in">+</button></div><button id="cnf-close">✕</button></div>' +
+    '<div id="cnf-hdr"><span class="t">🚩 Create new Transaction после Approved / Credited</span><span class="v">' + VERSION + '</span><div class="cnf-zoom" title="Масштаб окна (клик по % — сброс)"><button id="cnf-zoom-out">−</button><span id="cnf-zoom-val">100%</span><button id="cnf-zoom-in">+</button></div><button id="cnf-close">✕</button></div>' +
     '<div id="cnf-body">' +
       '<div id="cnf-side">' +
         '<div class="cnf-sec">Вариант 1 — тикеты на экране</div>' +
@@ -446,7 +451,7 @@ wrap.innerHTML =
         '<button class="cnf-btn" id="cnf-run-ids">▶ Проверить список</button>' +
         '<button class="cnf-btn" id="cnf-stop">⏹ Стоп — экспорт</button>' +
         '<label style="font-size:11px;color:rgba(255,220,240,.6);display:flex;align-items:center;gap:8px">Потоков (1–5): <input id="cnf-threads" type="number" min="1" max="5" value="' + DEFAULT_THREADS + '" style="width:48px;padding:4px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05);color:#e0ecff"></label>' +
-        '<div style="font-size:10px;color:rgba(255,220,240,.45);line-height:1.4">Ошибка — в истории тикета после <b>Approved</b> позже выставлен <b>Create new Transaction</b>. Такие тикеты подсвечиваются розовым в таблице на странице, попадают в список справа и в Excel.</div>' +
+        '<div style="font-size:10px;color:rgba(255,220,240,.45);line-height:1.4">Ошибка — в истории тикета после <b>Approved</b> или <b>Credited to another account</b> позже выставлен <b>Create new Transaction</b>. Такие тикеты подсвечиваются розовым в таблице на странице, попадают в список справа и в Excel.</div>' +
       '</div>' +
       '<div id="cnf-main">' +
         '<div class="cnf-metrics">' +
@@ -524,7 +529,7 @@ function highlightRows(){
     var id = rowTicketId(row, col);
     var hit = !!(id && hitIds[id]);
     if(row.classList.contains('cnf-hit') !== hit) row.classList.toggle('cnf-hit', hit);
-    if(hit) row.title = 'Create new Transaction после Approved: ' + hitIds[id];
+    if(hit) row.title = 'Create new Transaction после Approved/Credited: ' + hitIds[id];
   });
   var n = Object.keys(hitIds).length;
   fab.classList.toggle('has-hits', n > 0);
@@ -579,7 +584,7 @@ function addFoundItem(f){
   div.className = 'cnf-item';
   div.innerHTML = '<b>#' + esc(f.ticketId) + '</b>' + (f.episodes.length > 1 ? ' — ×' + f.episodes.length : '') +
     (f.ticketType ? ' · ' + esc(f.ticketType) : '') + ' · сейчас: ' + esc(f.status || '—') +
-    '<div class="sub">Approved ' + esc(e.approved.date) + ' (' + esc(e.approved.admin || '—') + ') → ' +
+    '<div class="sub">' + esc(e.approved.status) + ' ' + esc(e.approved.date) + ' (' + esc(e.approved.admin || '—') + ') → ' +
     esc(e.cnt.status || e.cnt.internalStatus) + ' ' + esc(e.cnt.date) + ' (' + esc(e.cnt.admin || '—') + ')</div>';
   var box = $('cnf-found');
   box.insertBefore(div, box.firstChild);
@@ -719,7 +724,7 @@ function handleTicket(t, resp){
     episodes:r.episodes
   };
   state.found.push(f);
-  hitIds[f.ticketId] = 'Approved ' + e.approved.date + ' → ' + (e.cnt.status || e.cnt.internalStatus) + ' ' + e.cnt.date;
+  hitIds[f.ticketId] = e.approved.status + ' ' + e.approved.date + ' → ' + (e.cnt.status || e.cnt.internalStatus) + ' ' + e.cnt.date;
   addFoundItem(f);
   scheduleHighlight();
 }
@@ -951,15 +956,15 @@ function buildXLSX(){
   function cntName(r){ return r.status && Detector.isCnt(r.status) ? r.status : (r.internalStatus || r.status); }
 
   var hdr = ['Ticket ID','Ticket type','GEO','User ID','Subagent','Agent','Department','Эпизодов',
-    'Approved — дата','Approved — кто','Approved — Inside comment',
+    'Статус до (Approved / Credited)','Approved / Credited — дата','Approved / Credited — кто','Approved / Credited — Inside comment',
     'Create new Transaction — статус','Create new Transaction — дата','Create new Transaction — кто','Create new Transaction — Inside comment',
     'Текущий статус','Последнее изменение'];
-  var widths = [11, 9, 12, 12, 26, 20, 13, 10, 20, 22, 40, 24, 20, 22, 40, 22, 20];
+  var widths = [11, 9, 12, 12, 26, 20, 13, 10, 26, 20, 22, 40, 24, 20, 22, 40, 22, 20];
   // В основной лист — последний эпизод (самый свежий CNT после Approved)
   var rows = found.map(function(f){
     var e = f.episodes[f.episodes.length - 1];
     return [f.ticketId, f.ticketType, f.country, f.userId, f.subagent, f.agent, f.department, f.episodes.length,
-      e.approved.date, e.approved.admin, e.approved.comment,
+      e.approved.status, e.approved.date, e.approved.admin, e.approved.comment,
       cntName(e.cnt), e.cnt.date, e.cnt.admin, e.cnt.comment, f.status, f.lastDate];
   });
   // Все строки — светло-красные (это ошибки); 2+ эпизода — насыщеннее
@@ -967,16 +972,16 @@ function buildXLSX(){
     return found[i].episodes.length > 1 ? [XC.rB, XC.rF] : ['FFFFE4EC', XC.DT];
   });
 
-  var dhdr = ['Ticket ID','№ эпизода','Approved — дата','Approved — кто','Approved — Inside comment',
+  var dhdr = ['Ticket ID','№ эпизода','Статус до (Approved / Credited)','Approved / Credited — дата','Approved / Credited — кто','Approved / Credited — Inside comment',
     'Create new Transaction — статус','Create new Transaction — дата','Create new Transaction — кто','Create new Transaction — Inside comment'];
   var drows = [];
   found.forEach(function(f){
     f.episodes.forEach(function(e, i){
-      drows.push([f.ticketId, i + 1, e.approved.date, e.approved.admin, e.approved.comment,
+      drows.push([f.ticketId, i + 1, e.approved.status, e.approved.date, e.approved.admin, e.approved.comment,
         cntName(e.cnt), e.cnt.date, e.cnt.admin, e.cnt.comment]);
     });
   });
-  makeSheet(wb, 'Детализация', dhdr, drows, [11, 10, 20, 22, 40, 24, 20, 22, 40]);
+  makeSheet(wb, 'Детализация', dhdr, drows, [11, 10, 26, 20, 22, 40, 24, 20, 22, 40]);
 
   function countBy(fn){
     var m = {};
@@ -985,13 +990,14 @@ function buildXLSX(){
   }
   var summary = summaryHead().concat([
     ['Тикетов с ошибкой', found.length],
-    ['Эпизодов (Approved → Create new Transaction)', drows.length],
+    ['Эпизодов (Approved / Credited → Create new Transaction)', drows.length],
     ['Пропущено (ошибка загрузки)', state.skipped],
     ['Дата выгрузки', exportedAt.toLocaleString('ru-RU')],
     ['', ''],
     ['Кто ставил Create new Transaction', 'Эпизодов']
   ]).concat(countBy(function(f, e){ return e.cnt.admin; }))
-    .concat([['', ''], ['Кто ставил Approved', 'Эпизодов']]).concat(countBy(function(f, e){ return e.approved.admin; }))
+    .concat([['', ''], ['Кто ставил Approved / Credited', 'Эпизодов']]).concat(countBy(function(f, e){ return e.approved.admin; }))
+    .concat([['', ''], ['По статусу до Create new Transaction', 'Эпизодов']]).concat(countBy(function(f, e){ return e.approved.status; }))
     .concat([['', ''], ['По Ticket type', 'Эпизодов']]).concat(countBy(function(f){ return f.ticketType; }));
   makeSheet(wb, 'Сводка', ['Показатель', 'Значение'], summary, [44, 30]);
 
