@@ -83,4 +83,20 @@ test('дубли записей API не создают лишних эпизо�
   assert.strictEqual(D.analyze(null), null);
 });
 
+test('Credited to another account (M) → Create new transaction (M) — тоже ошибка', function(){
+  assert.ok(D.isCredited('Credited to another account (M)'));
+  assert.ok(D.isFinal('Credited to another account'));
+  assert.ok(!D.isFinal('Sent for processing (M)'));
+  var r = D.analyze([
+    row('2026-11-02 12:00:00', 'Create new transaction (M)', 'pay_mena_7', ''),
+    row('2026-11-02 10:00:00', 'Credited to another account (M)', 'agent', '')
+  ]);
+  assert.strictEqual(r.episodes.length, 1);
+  assert.strictEqual(r.episodes[0].approved.status, 'Credited to another account (M)');
+  assert.strictEqual(D.analyze([
+    row('2026-11-02 10:00:00', 'Create new transaction (M)', 'p', ''),
+    row('2026-11-02 12:00:00', 'Credited to another account (M)', 'agent', '')
+  ]).isError, false);
+});
+
 console.log('\n' + passed + ' тестов пройдено');

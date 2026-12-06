@@ -7,7 +7,7 @@
 |---|---|---|---|
 | **pay_mena Double Mistake Finder** | тикеты, где Approved (M) 2+ раза возвращали pay_mena_* | [pay_mena_double_mistake_finder.user.js](https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_double_mistake_finder.user.js) | **Double Mistakes** слева внизу, **Alt+D** |
 | **pay_mena In Progress Finder** | тикеты в In progress: у кого и с каким комментарием | [pay_mena_in_progress_finder.user.js](https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_in_progress_finder.user.js) | **In Progress** слева внизу (над Double Mistakes), **Alt+I** |
-| **pay_mena CNT after Approved Finder** | тикеты, где после Approved позже выставили Create new Transaction — подсветка в таблице + Excel | [pay_mena_cnt_after_approved_finder.user.js](https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_cnt_after_approved_finder.user.js) | **CNT после Approved** слева внизу (над In Progress), **Alt+C** |
+| **pay_mena CNT after Approved Finder** | тикеты, где после Approved или Credited to another account позже выставили Create new Transaction — подсветка в таблице + Excel | [pay_mena_cnt_after_approved_finder.user.js](https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_cnt_after_approved_finder.user.js) | **CNT после Approved/Credited** слева внизу (над In Progress), **Alt+C** |
 
 ## Установка и обновление
 Открыть ссылку из таблицы в браузере с Tampermonkey и нажать **Установить**:
@@ -118,11 +118,12 @@ node test/inProgress.test.js
 истории тикета 22961178 (`test/fixtures/`) и на синтетических граничных случаях.
 
 ## CNT after Approved Finder
-Ищет ошибку очередности статусов: в истории тикета есть **Approved** (или Approved (M)), а **позже** выставлен
+Ищет ошибку очередности статусов: в истории тикета есть **Approved** (или Approved (M)) либо, с 1.1.0,
+**Credited to another account (M)**, а **позже** выставлен
 **Create new Transaction** (с «(M)» и без; ищется и во внешнем, и во внутреннем статусе строки истории).
-Create new Transaction до Approved — не ошибка.
+Create new Transaction до этих статусов — не ошибка. В Excel есть колонка «Статус до» — какой из двух статусов был.
 
-Три способа запуска (кнопка **CNT после Approved** или **Alt+C**):
+Три способа запуска (кнопка **CNT после Approved/Credited** или **Alt+C**):
 1. **▶ Проверить экран** — тикеты, которые сейчас в таблице на странице. Самый быстрый вариант.
 2. **▶ Проверить по APPLY** — все страницы фильтра (как в остальных скриптах).
 3. **▶ Проверить список** — свои ID тикетов.
