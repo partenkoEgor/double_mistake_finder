@@ -1,18 +1,20 @@
 # double_mistake_finder
 
-Два отдельных Tampermonkey-скрипта для Payment Support. Каждый ставится по своей ссылке, работают независимо
+Отдельные Tampermonkey-скрипты для Payment Support. Каждый ставится по своей ссылке, работают независимо
 и могут стоять одновременно.
 
 | Скрипт | Что делает | Установка | Кнопка / клавиши |
 |---|---|---|---|
 | **pay_mena Double Mistake Finder** | тикеты, где Approved (M) 2+ раза возвращали pay_mena_* | [pay_mena_double_mistake_finder.user.js](https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_double_mistake_finder.user.js) | **Double Mistakes** слева внизу, **Alt+D** |
 | **pay_mena In Progress Finder** | тикеты в In progress: у кого и с каким комментарием | [pay_mena_in_progress_finder.user.js](https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_in_progress_finder.user.js) | **In Progress** слева внизу (над Double Mistakes), **Alt+I** |
+| **pay_mena CNT after Approved Finder** | тикеты, где после Approved позже выставили Create new Transaction — подсветка в таблице + Excel | [pay_mena_cnt_after_approved_finder.user.js](https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_cnt_after_approved_finder.user.js) | **CNT после Approved** слева внизу (над In Progress), **Alt+C** |
 
 ## Установка и обновление
 Открыть ссылку из таблицы в браузере с Tampermonkey и нажать **Установить**:
 
 - Double Mistake Finder: **https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_double_mistake_finder.user.js**
 - In Progress Finder: **https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_in_progress_finder.user.js**
+- CNT after Approved Finder: **https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_cnt_after_approved_finder.user.js**
 
 Скрипты обновляются сами: Tampermonkey периодически проверяет ссылку и ставит новую версию, если в ней больше `@version`.
 Проверить сразу: Tampermonkey → Панель управления → «Проверить обновления».
@@ -114,3 +116,25 @@ node test/inProgress.test.js
 ```
 Логика каждого скрипта (`Detector` в начале файла) — чистые функции без DOM. Тесты прогоняют её на реальной (урезанной)
 истории тикета 22961178 (`test/fixtures/`) и на синтетических граничных случаях.
+
+## CNT after Approved Finder
+Ищет ошибку очередности статусов: в истории тикета есть **Approved** (или Approved (M)), а **позже** выставлен
+**Create new Transaction** (с «(M)» и без; ищется и во внешнем, и во внутреннем статусе строки истории).
+Create new Transaction до Approved — не ошибка.
+
+Три способа запуска (кнопка **CNT после Approved** или **Alt+C**):
+1. **▶ Проверить экран** — тикеты, которые сейчас в таблице на странице. Самый быстрый вариант.
+2. **▶ Проверить по APPLY** — все страницы фильтра (как в остальных скриптах).
+3. **▶ Проверить список** — свои ID тикетов.
+
+По умолчанию 4 потока чтения истории (1–5). Найденные тикеты:
+- **подсвечиваются розовым** прямо в таблице страницы (подсветка держится при листании и сортировке, наведение на строку
+  показывает даты Approved и Create new Transaction); на кнопке — счётчик ошибок;
+- выводятся списком в панели;
+- выгружаются в `cnt_after_approved_<дата>.xlsx` (только если ошибки есть): **Ошибки** (тикет на строку, последний эпизод,
+  2+ эпизода — красным), **Детализация** (каждый эпизод Approved → Create new Transaction), **Сводка** (кто ставил
+  Create new Transaction и Approved, по Ticket type). Шапка закреплена.
+
+Эпизод — Approved и первый Create new Transaction после него; несколько CNT подряд без нового Approved — один эпизод.
+Тесты: `node test/cntAfterApproved.test.js`.
+
