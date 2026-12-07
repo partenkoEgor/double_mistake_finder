@@ -952,16 +952,25 @@ var Detector = (function(){
       var last = parts[parts.length - 1];
       if(last && STATUS_RE.test(last) && (!status || last.toLowerCase() === status.toLowerCase())){ status = last; parts.pop(); }
       if(sysLogin && name.toLowerCase() === sysLogin.toLowerCase()) name = '';
+      // Без отдельного столбца логина «имя» без пробела — это логин в системе (aytzhan.a), а не ФИО
+      if(!sysLogin && name && !/\s/.test(name)){ sysLogin = name; name = ''; }
       var team = parts.shift() || '';
       out[Number(m[1])] = [sysLogin || name, team, parts.join(' // '), name, status];
     });
     return out;
   }
-  // Вшитый справочник + строки из Confluence (Confluence главнее)
+  // Вшитый справочник + строки из Confluence: непустые поля Confluence главнее,
+  // пустые (например, ФИО ещё не внесено) добираются из вшитого.
+  // ФИО, команда и должность берутся одним набором, чтобы не смешать данные разных людей.
   function mergeStaff(base, extra){
     var out = {}, k;
     for(k in base) out[k] = base[k];
-    for(k in extra) out[k] = extra[k];
+    for(k in extra){
+      var e = extra[k], b = base[k];
+      if(!b){ out[k] = e; continue; }
+      var who = e[3] ? e : b;
+      out[k] = [e[0] || b[0], who[1] || (who === b ? e[1] : ''), who[2], who[3], e[3] ? e[4] : (e[4] || b[4])];
+    }
     return out;
   }
 

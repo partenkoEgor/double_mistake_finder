@@ -115,6 +115,12 @@ test('Справочник из Confluence: строки Team Helper и выгр
   var M = D.mergeStaff({42:['x','','','',''], 7:['seven','','','','']}, P);
   assert.strictEqual(D.staffLabel('pay_mena_42', M), 'Monitoring // Иванов Иван');
   assert.strictEqual(D.staffLabel('pay_mena_7', M), 'seven');
+  // Нынешний формат страницы: «имя» — логин в системе, отдел — только команда
+  var cur = D.parseStaffRows([['pay_mena_159', 'shlyaptsev.v', 'Team A'], ['pay_mena_500', 'new.person', 'Team B']]);
+  assert.strictEqual(D.staffLabel('pay_mena_500', cur), 'new.person');
+  var M2 = D.mergeStaff({159:['shlyaptsev.v','Team A','L2 PS Group Lead','Шляпцев Владислав','']}, cur);
+  assert.strictEqual(D.staffLabel('pay_mena_159', M2), 'Team A // L2 PS Group Lead // Шляпцев Владислав');
+  assert.strictEqual(D.staffLabel('pay_mena_500', M2), 'new.person');
 });
 
 test('Расшифровка pay_mena: команда // должность // ФИО, логин, ушедшие, чужие логины', function(){
