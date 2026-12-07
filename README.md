@@ -24,7 +24,7 @@
 
 > Для разработчиков: при каждом изменении скрипта поднимайте `@version` (и `VERSION`), иначе обновление не придёт.
 
-Работают на `th-managment.com`, `webmanegment.com` (и `my-managment.com` для In Progress Finder).
+Работают на `th-managment.com`, `webmanegment.com`, `my-managment.com` и `managment.io` (с CNT 1.1.1, In Progress 1.4.1, Double Mistakes 2.2.1).
 
 ## Общее для обоих скриптов
 - **Вариант 1 — по фильтру.** Выставить фильтр и нажать **APPLY**, затем кнопку сбора в панели. Скрипт пройдёт все

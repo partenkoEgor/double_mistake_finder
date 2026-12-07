@@ -9,6 +9,8 @@
 // @match        *://*.webmanegment.com/*
 // @match        *://my-managment.com/*
 // @match        *://*.my-managment.com/*
+// @match        *://managment.io/*
+// @match        *://*.managment.io/*
 // @require      https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js
 // @grant        GM_addStyle
 // @grant        GM_xmlhttpRequest
