@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pay_mena In Progress Finder
 // @namespace    http://tampermonkey.net/
-// @version      1.4.0
+// @version      1.4.1
 // @description  Список тикетов в статусе In progress: кто последним работал с тикетом (Admin username, для pay_mena_* — ФИО и должность), Inside comment, даты; Excel с листами Waiting for / pay_mena / pay_mena_antifraud / pay_support_mena / pay_cm_mena / Остальные
 // @match        *://th-managment.com/*
 // @match        *://*.th-managment.com/*
@@ -9,6 +9,8 @@
 // @match        *://*.webmanegment.com/*
 // @match        *://my-managment.com/*
 // @match        *://*.my-managment.com/*
+// @match        *://managment.io/*
+// @match        *://*.managment.io/*
 // @require      https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js
 // @grant        GM_addStyle
 // @run-at       document-idle
@@ -976,7 +978,7 @@ window.__pm_ipf_loaded = true;
 // ════════════════════════════════════════════════════
 // КОНФИГ
 // ════════════════════════════════════════════════════
-var VERSION       = '1.4.0';
+var VERSION       = '1.4.1';
 var DELAY_MIN     = 200;
 var DELAY_MAX     = 600;
 var DELAY_STEP    = 50;
