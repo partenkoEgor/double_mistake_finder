@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pay_mena CNT after Approved Finder
 // @namespace    http://tampermonkey.net/
-// @version      1.1.0
+// @version      1.1.1
 // @description  Ищет тикеты, где после статуса Approved или Credited to another account позже выставили Create new Transaction (ошибка очередности статусов): подсвечивает их в таблице на экране, показывает список в панели и выгружает Excel (Ошибки / Детализация / Сводка)
 // @match        *://th-managment.com/*
 // @match        *://*.th-managment.com/*
@@ -9,6 +9,8 @@
 // @match        *://*.webmanegment.com/*
 // @match        *://my-managment.com/*
 // @match        *://*.my-managment.com/*
+// @match        *://managment.io/*
+// @match        *://*.managment.io/*
 // @require      https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js
 // @grant        GM_addStyle
 // @run-at       document-idle
@@ -134,7 +136,7 @@ window.__pm_cnf_loaded = true;
 // ════════════════════════════════════════════════════
 // КОНФИГ
 // ════════════════════════════════════════════════════
-var VERSION       = '1.1.0';
+var VERSION       = '1.1.1';
 var DELAY_MIN     = 150;
 var DELAY_MAX     = 600;
 var DELAY_STEP    = 50;
