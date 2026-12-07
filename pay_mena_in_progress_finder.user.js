@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pay_mena In Progress Finder
 // @namespace    http://tampermonkey.net/
-// @version      1.4.0
+// @version      1.5.0
 // @description  Список тикетов в статусе In progress: кто последним работал с тикетом (Admin username, для pay_mena_* — ФИО и должность), Inside comment, даты; Excel с листами Waiting for / pay_mena / pay_mena_antifraud / pay_support_mena / pay_cm_mena / Остальные
 // @match        *://th-managment.com/*
 // @match        *://*.th-managment.com/*
@@ -11,6 +11,8 @@
 // @match        *://*.my-managment.com/*
 // @require      https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js
 // @grant        GM_addStyle
+// @grant        GM_xmlhttpRequest
+// @connect      doc.office.lan
 // @run-at       document-idle
 // @homepageURL  https://github.com/partenkoEgor/double_mistake_finder
 // @updateURL    https://raw.githubusercontent.com/partenkoEgor/double_mistake_finder/main/pay_mena_in_progress_finder.user.js
@@ -21,8 +23,12 @@
 // ════════════════════════════════════════════════════
 // СПРАВОЧНИК pay_mena
 // ════════════════════════════════════════════════════
-// Справочник pay_mena_<N>: [логин, команда, должность, ФИО, статус]. Статус пустой — работает;
-// «переведен» / «не работает» — сотрудник больше не в отделе. Чтобы добавить или поправить человека — меняйте строку и поднимайте @version.
+// Основной источник — страница Confluence «Расшифровка логинов L2 PS» (та же, что читает
+// Team Helper, см. STAFF_PAGE_URL ниже): строки pay_mena_<N> | имя | отдел [| логин в системе | статус].
+// Скрипт загружает её при старте и при каждом запуске; строки оттуда перекрывают вшитые.
+// Вшитый список ниже — запасной, на случай если Confluence недоступен. Людей добавлять в Confluence.
+// Формат: pay_mena_<N>: [логин, команда, должность, ФИО, статус]. Статус пустой — работает;
+// «переведен» / «не работает» — сотрудник больше не в отделе.
 var PAY_MENA_STAFF = {
   1:["AbishevaF","","","","переведен"],
   2:["AlkasemR_web","","","","не работает"],
@@ -929,6 +935,34 @@ var Detector = (function(){
     return parts.join(' // ');
   }
 
+  // Строки таблицы Confluence (массивы текстов ячеек) → справочник в формате PAY_MENA_STAFF.
+  // Столбцы по позиции, как у Team Helper: Admin username | имя | отдел; необязательные
+  // 4-й и 5-й — логин в системе и статус. Отдел — «Команда // Должность [// статус]».
+  // Если ФИО ещё нет, в столбце «имя» стоит логин в системе — тогда ФИО считаем пустым.
+  var STATUS_RE = /^(переведен|переведён|не работает)$/i;
+  function parseStaffRows(rows){
+    var out = {};
+    (rows || []).forEach(function(c){
+      var m = /^pay_mena_(\d+)$/i.exec(str(c && c[0]));
+      if(!m) return;
+      var name = str(c[1]), sysLogin = str(c[3]), status = str(c[4]);
+      var parts = str(c[2]).split(/\s*\/\/\s*/).filter(Boolean);
+      var last = parts[parts.length - 1];
+      if(last && STATUS_RE.test(last) && (!status || last.toLowerCase() === status.toLowerCase())){ status = last; parts.pop(); }
+      if(sysLogin && name.toLowerCase() === sysLogin.toLowerCase()) name = '';
+      var team = parts.shift() || '';
+      out[Number(m[1])] = [sysLogin || name, team, parts.join(' // '), name, status];
+    });
+    return out;
+  }
+  // Вшитый справочник + строки из Confluence (Confluence главнее)
+  function mergeStaff(base, extra){
+    var out = {}, k;
+    for(k in base) out[k] = base[k];
+    for(k in extra) out[k] = extra[k];
+    return out;
+  }
+
   // Дополнительная выборка Monitoring: без изменения основной группировки.
   function monitoring12h(found, exportedAt){
     var result = [], seen = Object.create(null);
@@ -961,7 +995,8 @@ var Detector = (function(){
     monitoring12h: monitoring12h,
     norm: norm, normalizeHistory: normalizeHistory, isInProgress: isInProgress,
     analyzeInProgress: analyzeInProgress, inProgressGroup: inProgressGroup,
-    staffLabel: staffLabel, PAY_MENA_STAFF: PAY_MENA_STAFF
+    staffLabel: staffLabel, PAY_MENA_STAFF: PAY_MENA_STAFF,
+    parseStaffRows: parseStaffRows, mergeStaff: mergeStaff
   };
 })();
 
@@ -976,7 +1011,10 @@ window.__pm_ipf_loaded = true;
 // ════════════════════════════════════════════════════
 // КОНФИГ
 // ════════════════════════════════════════════════════
-var VERSION       = '1.4.0';
+var VERSION       = '1.5.0';
+// Confluence «Расшифровка логинов L2 PS» — тот же справочник, что у Team Helper
+var STAFF_PAGE_URL = 'https://doc.office.lan/spaces/MENA/pages/663814054/%D0%A0%D0%B0%D1%81%D1%88%D0%B8%D1%84%D1%80%D0%BE%D0%B2%D0%BA%D0%B0+%D0%BB%D0%BE%D0%B3%D0%B8%D0%BD%D0%BE%D0%B2+L2+PS';
+var STAFF_TIMEOUT  = 15000;
 var DELAY_MIN     = 200;
 var DELAY_MAX     = 600;
 var DELAY_STEP    = 50;
@@ -1500,7 +1538,7 @@ function handleInProgress(t, data){
     country:t.country || '',   // ГЕО есть только в строке списка, в истории его нет
     // дата создания — из списка (dtCreate); для списка ID — самая ранняя строка истории
     createdAt:t.createdAt || r.firstDate,
-    admin:r.admin, staff:Detector.staffLabel(r.admin), comment:r.comment, date:r.date, status:status
+    admin:r.admin, staff:Detector.staffLabel(r.admin, staff.dir), comment:r.comment, date:r.date, status:status
   };
   state.found.push(f);
   addFoundItem(f);
@@ -1542,7 +1580,58 @@ function runPool(tickets){
   return Promise.all(workers);
 }
 
+// ════════════════════════════════════════════════════
+// СПРАВОЧНИК СОТРУДНИКОВ ИЗ CONFLUENCE
+// ════════════════════════════════════════════════════
+var staff = { dir: Detector.PAY_MENA_STAFF, state: 'idle', note: 'вшитый список (Confluence ещё не загружен)' };
+
+function requestStaffPage(){
+  return new Promise(function(resolve, reject){
+    if(typeof GM_xmlhttpRequest !== 'function'){ reject(new Error('нет GM_xmlhttpRequest')); return; }
+    GM_xmlhttpRequest({
+      method:'GET', url:STAFF_PAGE_URL, timeout:STAFF_TIMEOUT,
+      onload:function(r){ resolve(r.responseText || ''); },
+      onerror:function(){ reject(new Error('сеть')); },
+      ontimeout:function(){ reject(new Error('таймаут')); }
+    });
+  });
+}
+// Все строки всех таблиц, включая HTML-макрос (вложенный HTML лежит в iframe[srcdoc])
+function staffTableRows(doc){
+  var rows = [];
+  doc.querySelectorAll('table tr').forEach(function(tr){
+    var cells = tr.querySelectorAll('td');
+    if(cells.length >= 3) rows.push(Array.prototype.map.call(cells, function(td){ return td.textContent; }));
+  });
+  doc.querySelectorAll('iframe[srcdoc]').forEach(function(fr){
+    rows = rows.concat(staffTableRows(new DOMParser().parseFromString(fr.getAttribute('srcdoc') || '', 'text/html')));
+  });
+  return rows;
+}
+function loadStaff(){
+  if(staff.state === 'loading') return staff.promise;
+  staff.state = 'loading';
+  staff.promise = requestStaffPage().then(function(html){
+    var parsed = Detector.parseStaffRows(staffTableRows(new DOMParser().parseFromString(html, 'text/html')));
+    var n = Object.keys(parsed).length;
+    if(!n) throw new Error(/j_username|os_username|log in|войти/i.test(html.slice(0, 20000))
+      ? 'Confluence вернул страницу входа — откройте doc.office.lan и залогиньтесь'
+      : 'на странице нет строк pay_mena_<N>');
+    staff.dir = Detector.mergeStaff(Detector.PAY_MENA_STAFF, parsed);
+    staff.state = 'ok';
+    staff.note = 'Confluence: ' + n + ' строк pay_mena (' + new Date().toLocaleString('ru-RU') + ')';
+    console.log('[IPF] справочник из Confluence:', n, 'строк pay_mena');
+  }).catch(function(e){
+    staff.state = 'error';
+    staff.note = 'вшитый список — Confluence недоступен: ' + (e && e.message);
+    console.warn('[IPF] справочник из Confluence не загружен, использую вшитый:', e);
+  });
+  return staff.promise;
+}
+loadStaff();
+
 function resetRun(source){
+  if(staff.state === 'error') loadStaff(); // прошлый раз Confluence не ответил — пробуем снова
   state.notInProgress = 0;
   state.source = source; state.total = 0; state.done = 0; state.skipped = 0; state.currentPage = 1;
   state.processedIds = {}; state.found = []; state._delay = DELAY_MIN; state._finishing = false; state.expectedTotal = 0;
@@ -1714,6 +1803,8 @@ function summaryHead(){
 // Excel: листы по Inside comment / Admin username + Сводка
 function buildXLSX(){
   var wb = XLSX.utils.book_new();
+  // Справочник мог догрузиться из Confluence уже после начала сбора — пересчитываем расшифровку
+  state.found.forEach(function(f){ f.staff = Detector.staffLabel(f.admin, staff.dir); });
   var exportedAt = new Date();
   var found = state.found.slice().sort(function(a, b){
     return String(a.admin).localeCompare(String(b.admin)) || String(a.ticketId).localeCompare(String(b.ticketId));
@@ -1773,11 +1864,12 @@ function buildXLSX(){
     ['Уже не In progress (пропущены)', state.notInProgress],
     ['Пропущено (ошибка загрузки)', state.skipped],
     ['Дата выгрузки', exportedAt.toLocaleString('ru-RU')],
+    ['Справочник сотрудников', staff.note],
     ['', ''],
     ['По листам', 'Тикетов']
   ]).concat(SHEETS.map(function(sh){ return [sh.name + ' — ' + sh.label, groups[sh.key].length]; }))
     .concat([['', ''], ['По Admin username', 'Тикетов']]).concat(countBy('admin').map(function(r){
-      var who = Detector.staffLabel(r[0]);
+      var who = Detector.staffLabel(r[0], staff.dir);
       return [who ? r[0] + ' (' + who + ')' : r[0], r[1]];
     })).concat([['', ''], ['По Department', 'Тикетов']]).concat(countBy('department'));
   makeSheet(wb, 'Сводка', ['Показатель', 'Значение'], summary, [40, 30]);
