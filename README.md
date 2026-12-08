@@ -84,7 +84,7 @@
 
 Первый лист — **Младшие 12ч+** (тикеты остаются и на своих листах): тикеты любого типа (API, PSP, BT M, SMP M…)
 в In progress у младших специалистов — тех, у кого в справочнике должность «Платежник …» (Team A) или «Оператор …»
-(Team B), — которые не менялись 12 часов и дольше. Не попадают тикеты с Inside comment «for OP / TA / MN / agent»
+(Team B), — которые не менялись 12 часов и дольше. Не попадают тикеты с Inside comment «for OP / TA / MN / agent / fraud»
 (с «waiting» или без). Сортировка — по номеру pay_mena, внутри — дольше висящие выше.
 
 На **всех** листах с тикетами есть колонка **«Часов без изменений»** — от последней строки истории до момента
@@ -92,7 +92,7 @@
 
 Тикеты разложены по листам (листы есть всегда, даже пустые):
 
-1. **Waiting for** — в Inside comment есть «waiting for», «for TA» / «for T&A» или «for MN» (регистр не важен; «waiting» часто пишут с ошибками, поэтому хватает «for TA» / «for MN»), кто бы ни был Admin username (кроме Бот_ПК);
+1. **Waiting for** — в Inside comment есть «waiting for», «for TA» / «for T&A», «for MN» или «for fraud» (регистр не важен; «waiting» часто пишут с ошибками, поэтому хватает «for …»), кто бы ни был Admin username (кроме Бот_ПК);
 2. **pay_mena** — Admin username `pay_mena_<номер>`;
 3. **pay_mena_antifraud** — `pay_mena_antifraud_<номер>`;
 4. **pay_support_mena** — `pay_support_mena_<номер>`;

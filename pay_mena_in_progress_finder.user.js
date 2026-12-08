@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pay_mena In Progress Finder
 // @namespace    http://tampermonkey.net/
-// @version      1.6.0
+// @version      1.6.1
 // @description  Список тикетов в статусе In progress: кто последним работал с тикетом (Admin username, для pay_mena_* — ФИО и должность), Inside comment, даты; Excel с листами Waiting for / pay_mena / pay_mena_antifraud / pay_support_mena / pay_cm_mena / Остальные
 // @match        *://th-managment.com/*
 // @match        *://*.th-managment.com/*
@@ -903,7 +903,7 @@ var Detector = (function(){
 
   // Лист Excel для тикета In progress:
   //   'bot'              — Admin username содержит «Бот_ПК», приоритет над Waiting for;
-  //   'waiting'          — в Inside comment есть «waiting for» или «for TA» / «for MN» (регистр не важен,
+  //   'waiting'          — в Inside comment есть «waiting for» или «for TA» / «for MN» / «for fraud» (регистр не важен,
   //                        «waiting» часто пишут с ошибками), кроме Бот_ПК;
   //   'pay_mena' / 'pay_mena_antifraud' / 'pay_support_mena' / 'pay_cm_mena' — по Admin username <префикс>_<номер>;
   //   'other'            — все остальные (в том числе пустой Admin username).
@@ -916,7 +916,7 @@ var Detector = (function(){
   // «waiting for …» или «for TA» / «for T&A» / «for MN» без слова waiting (его часто пишут с ошибками)
   function isWaiting(comment){
     var c = ' ' + norm(comment) + ' ';
-    return c.indexOf(' waiting for ') !== -1 || /\sfor (?:ta|t a|mn)\s/.test(c);
+    return c.indexOf(' waiting for ') !== -1 || /\sfor (?:ta|t a|mn|fraud)\s/.test(c);
   }
   function inProgressGroup(admin, comment){
     var login = str(admin);
@@ -997,13 +997,13 @@ var Detector = (function(){
 
   // Лист «Младшие 12ч+» (без изменения основной группировки): тикеты любого типа (API, PSP, BT M, SMP M…)
   // в In progress у платежников и операторов, не менявшиеся 12 часов и дольше,
-  // кроме ожидающих OP / TA / MN / agent («waiting for TA», «for MN» и т. п.).
+  // кроме ожидающих OP / TA / MN / agent / fraud («waiting for TA», «for MN», «for fraud» и т. п.).
   function juniors12h(found, exportedAt, staff){
     var result = [], seen = Object.create(null);
     (found || []).forEach(function(f){
       if(!isInProgress(f.status)) return;
       if(!isJunior(f.admin, staff)) return;
-      if(/(?:^|\s)for (?:op|ta|t a|mn|agent)(?:\s|$)/.test(norm(f.comment))) return;
+      if(/(?:^|\s)for (?:op|ta|t a|mn|agent|fraud)(?:\s|$)/.test(norm(f.comment))) return;
       var hours = hoursSince(f.date, exportedAt);
       if(hours == null || hours < 12) return;
       var id = str(f.ticketId);
@@ -1037,7 +1037,7 @@ window.__pm_ipf_loaded = true;
 // ════════════════════════════════════════════════════
 // КОНФИГ
 // ════════════════════════════════════════════════════
-var VERSION       = '1.6.0';
+var VERSION       = '1.6.1';
 // Confluence «Расшифровка логинов L2 PS» — тот же справочник, что у Team Helper
 var STAFF_PAGE_URL = 'https://doc.office.lan/spaces/MENA/pages/663814054/%D0%A0%D0%B0%D1%81%D1%88%D0%B8%D1%84%D1%80%D0%BE%D0%B2%D0%BA%D0%B0+%D0%BB%D0%BE%D0%B3%D0%B8%D0%BD%D0%BE%D0%B2+L2+PS';
 var STAFF_TIMEOUT  = 15000;
@@ -1855,7 +1855,7 @@ function buildXLSX(){
   // Листы: Бот_ПК — отдельная группа с приоритетом; для остальных Waiting for и префикс Admin username.
   // Лист создаётся всегда, даже пустой, чтобы набор листов не менялся от выгрузки к выгрузке.
   var SHEETS = [
-    {key:'waiting',          name:'Waiting for',          label:'Inside comment с «waiting for» / «for TA» / «for MN»', staff:true},
+    {key:'waiting',          name:'Waiting for',          label:'Inside comment с «waiting for» / «for TA» / «for MN» / «for fraud»', staff:true},
     {key:'pay_mena',         name:'pay_mena',             label:'Admin username pay_mena_*', staff:true},
     {key:'pay_mena_antifraud', name:'pay_mena_antifraud', label:'Admin username pay_mena_antifraud_*'},
     {key:'pay_support_mena', name:'pay_support_mena',     label:'Admin username pay_support_mena_*'},
