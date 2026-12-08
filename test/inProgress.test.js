@@ -156,22 +156,64 @@ test('Бот_ПК: свой лист с приоритетом над Waiting fo
   assert.strictEqual(D.inProgressGroup('pay_mena_1', 'Waiting for PS'), 'waiting');
 });
 
-test('In progress 12ч+: BT M / SMP M у pay_mena_N без изменений 12+ часов', function(){
+test('Waiting for: «for TA» / «for T&A» / «for MN» без слова waiting', function(){
+  var g = D.inProgressGroup;
+  assert.strictEqual(g('pay_mena_5', 'watiing for TA'), 'waiting');
+  assert.strictEqual(g('pay_mena_5', 'wating for MN 23739196863'), 'waiting');
+  assert.strictEqual(g('pay_mena_5', 'for T&A'), 'waiting');
+  assert.strictEqual(g('pay_mena_5', 'Передал for mn'), 'waiting');
+  // слова, которые только начинаются на ta/mn, и обычный текст — не waiting
+  assert.strictEqual(g('pay_mena_5', 'for task check'), 'pay_mena');
+  assert.strictEqual(g('pay_mena_5', 'for manual check'), 'pay_mena');
+  assert.strictEqual(g('pay_mena_5', 'forta'), 'pay_mena');
+  // Бот_ПК по-прежнему главнее
+  assert.strictEqual(g('Бот_ПК', 'for TA'), 'bot');
+});
+
+test('Младшие 12ч+: любые типы тикетов у платежников и операторов без изменений 12+ часов', function(){
   var now = new Date('2026-12-06T12:00:00');
+  var S = {
+    5:  ['a.a', 'Team A', 'Платежник MT1', 'Платежник А', ''],
+    9:  ['b.b', 'Team B', 'Оператор TR API/PSP #2', 'Оператор Б', ''],
+    3:  ['c.c', 'Team B', 'Оператор Основа чатов БТ-ПС', 'Оператор В', ''],
+    159:['d.d', 'Team A', 'L2 PS Group Lead', 'Лид', ''],
+    442:['e.e', 'Monitoring', 'Monitoring Specialist', 'Монитор', '']
+  };
   function f(id, type, st, adm, c, d){ return {ticketId:id, ticketType:type, status:st, admin:adm, comment:c, date:d}; }
-  var r = D.monitoring12h([
-    f('1', 'BT M',  'In progress (M)', 'pay_mena_5',    'x',              '2026-12-05 20:00:00'), // 16 ч — да
-    f('2', 'BT M',  'In progress (M)', 'pay_mena_5',    'x',              '2026-12-06 08:00:00'), // 4 ч — нет
-    f('3', 'SMP M', 'In progress (M)', 'pay_mena_5',    'Waiting for TA', '2026-12-01 08:00:00'), // waiting for TA — нет
-    f('4', 'API M', 'In progress (M)', 'pay_mena_5',    'x',              '2026-12-01 08:00:00'), // другой тип — нет
-    f('5', 'BT M',  'In progress (M)', 'pay_cm_mena_5', 'x',              '2026-12-01 08:00:00'), // не pay_mena — нет
-    f('6', 'SMP M', 'In progress',     'pay_mena_9',    'Waiting for PS', '2026-12-01 08:00:00'), // waiting for PS — да
-    f('7', 'BT M',  'Approved (M)',    'pay_mena_9',    'x',              '2026-12-01 08:00:00'), // не In progress — нет
-    f('1', 'BT M',  'In progress (M)', 'pay_mena_5',    'x',              '2026-12-05 20:00:00')  // дубль — нет
-  ], now);
-  assert.deepStrictEqual(r.map(function(x){ return x.ticket.ticketId; }), ['1', '6']);
-  assert.strictEqual(r[0].hours, 16);
-  assert.strictEqual(r[1].hours, 124);
+  var r = D.juniors12h([
+    f('1',  'BT M',  'In progress (M)', 'pay_mena_5',   'x',              '2026-12-05 20:00:00'), // 16 ч — да
+    f('2',  'API',   'In progress',     'pay_mena_9',   'x',              '2026-12-05 12:00:00'), // API — да
+    f('3',  'PSP',   'In progress',     'pay_mena_3',   'Waiting for PS', '2026-12-01 08:00:00'), // PSP, waiting for PS — да
+    f('4',  'SMP M', 'In progress (M)', 'pay_mena_5',   'x',              '2026-12-06 08:00:00'), // 4 ч — нет
+    f('5',  'SMP M', 'In progress (M)', 'pay_mena_5',   'Waiting for TA', '2026-12-01 08:00:00'), // ждёт TA — нет
+    f('6',  'BT M',  'In progress (M)', 'pay_mena_9',   'watiing for MN', '2026-12-01 08:00:00'), // ждёт MN с ошибкой — нет
+    f('7',  'BT M',  'In progress (M)', 'pay_mena_159', 'x',              '2026-12-01 08:00:00'), // лид — нет
+    f('8',  'BT M',  'In progress (M)', 'pay_mena_442', 'x',              '2026-12-01 08:00:00'), // мониторинг — нет
+    f('9',  'BT M',  'In progress (M)', 'pay_mena_777', 'x',              '2026-12-01 08:00:00'), // нет в справочнике — нет
+    f('10', 'BT M',  'In progress (M)', 'pay_cm_mena_5','x',              '2026-12-01 08:00:00'), // не pay_mena — нет
+    f('11', 'BT M',  'Approved (M)',    'pay_mena_5',   'x',              '2026-12-01 08:00:00'), // не In progress — нет
+    f('1',  'BT M',  'In progress (M)', 'pay_mena_5',   'x',              '2026-12-05 20:00:00')  // дубль — нет
+  ], now, S);
+  // сортировка: по номеру pay_mena, внутри — дольше висящие выше
+  assert.deepStrictEqual(r.map(function(x){ return x.ticket.ticketId; }), ['3', '1', '2']);
+  assert.strictEqual(r[0].hours, 124);
+  assert.strictEqual(r[1].hours, 16);
+  assert.strictEqual(r[2].hours, 24);
+});
+
+test('Младшие: по реальному справочнику', function(){
+  assert.ok(D.isJunior('pay_mena_666'));   // Team A // Платежник MRU1
+  assert.ok(D.isJunior('pay_mena_708'));   // Team B // Оператор Основа чатов БТ-ПС
+  assert.ok(!D.isJunior('pay_mena_159'));  // L2 PS Group Lead
+  assert.ok(!D.isJunior('pay_mena_442'));  // Monitoring
+  assert.ok(!D.isJunior('pay_cm_mena_5'));
+});
+
+test('Часов без изменений: от последнего изменения до выгрузки', function(){
+  var now = new Date('2026-12-06T12:00:00');
+  assert.strictEqual(D.hoursSince('2026-12-06 09:30:00', now), 2.5);
+  assert.strictEqual(D.hoursSince('', now), null);
+  assert.strictEqual(D.hoursSince('мусор', now), null);
 });
 
 console.log('\n' + passed + ' тестов пройдено');
