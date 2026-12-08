@@ -162,6 +162,9 @@ test('Waiting for: «for TA» / «for T&A» / «for MN» без слова waiti
   assert.strictEqual(g('pay_mena_5', 'wating for MN 23739196863'), 'waiting');
   assert.strictEqual(g('pay_mena_5', 'for T&A'), 'waiting');
   assert.strictEqual(g('pay_mena_5', 'Передал for mn'), 'waiting');
+  assert.strictEqual(g('pay_mena_5', 'Waiting for fraud'), 'waiting');
+  assert.strictEqual(g('pay_mena_5', 'waitng for FRAUD check'), 'waiting');
+  assert.strictEqual(g('pay_mena_5', 'fraud check'), 'pay_mena');
   // слова, которые только начинаются на ta/mn, и обычный текст — не waiting
   assert.strictEqual(g('pay_mena_5', 'for task check'), 'pay_mena');
   assert.strictEqual(g('pay_mena_5', 'for manual check'), 'pay_mena');
