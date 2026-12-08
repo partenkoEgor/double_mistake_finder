@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pay_mena In Progress Finder
 // @namespace    http://tampermonkey.net/
-// @version      1.5.0
+// @version      1.6.0
 // @description  Список тикетов в статусе In progress: кто последним работал с тикетом (Admin username, для pay_mena_* — ФИО и должность), Inside comment, даты; Excel с листами Waiting for / pay_mena / pay_mena_antifraud / pay_support_mena / pay_cm_mena / Остальные
 // @match        *://th-managment.com/*
 // @match        *://*.th-managment.com/*
@@ -903,7 +903,8 @@ var Detector = (function(){
 
   // Лист Excel для тикета In progress:
   //   'bot'              — Admin username содержит «Бот_ПК», приоритет над Waiting for;
-  //   'waiting'          — в Inside comment есть «waiting for» (регистр не важен), кроме Бот_ПК;
+  //   'waiting'          — в Inside comment есть «waiting for» или «for TA» / «for MN» (регистр не важен,
+  //                        «waiting» часто пишут с ошибками), кроме Бот_ПК;
   //   'pay_mena' / 'pay_mena_antifraud' / 'pay_support_mena' / 'pay_cm_mena' — по Admin username <префикс>_<номер>;
   //   'other'            — все остальные (в том числе пустой Admin username).
   var IP_GROUPS = [
@@ -912,10 +913,15 @@ var Detector = (function(){
     {key:'pay_support_mena', re:/^pay_support_mena_\d+$/i},
     {key:'pay_cm_mena',      re:/^pay_cm_mena_\d+$/i}
   ];
+  // «waiting for …» или «for TA» / «for T&A» / «for MN» без слова waiting (его часто пишут с ошибками)
+  function isWaiting(comment){
+    var c = ' ' + norm(comment) + ' ';
+    return c.indexOf(' waiting for ') !== -1 || /\sfor (?:ta|t a|mn)\s/.test(c);
+  }
   function inProgressGroup(admin, comment){
     var login = str(admin);
     if(/бот_пк/i.test(login)) return 'bot';
-    if(norm(comment).indexOf('waiting for') !== -1) return 'waiting';
+    if(isWaiting(comment)) return 'waiting';
     for(var i = 0; i < IP_GROUPS.length; i++) if(IP_GROUPS[i].re.test(login)) return IP_GROUPS[i].key;
     return 'other';
   }
@@ -974,36 +980,45 @@ var Detector = (function(){
     return out;
   }
 
-  // Дополнительная выборка Monitoring: без изменения основной группировки.
-  function monitoring12h(found, exportedAt){
+  // Часов с последнего изменения тикета (последней строки истории) до момента выгрузки; null — дата не распознана.
+  function hoursSince(date, exportedAt){
+    var d = parseDate(date), now = exportedAt && exportedAt.getTime();
+    if(!d || !isFinite(now)) return null;
+    return (now - d.getTime()) / 3600000;
+  }
+
+  // Младший специалист — тот, у кого в справочнике должность «Платежник …» (Team A) или «Оператор …» (Team B).
+  function isJunior(admin, staff){
+    var m = /^pay_mena_(\d+)$/i.exec(str(admin));
+    if(!m) return false;
+    var e = (staff || PAY_MENA_STAFF)[Number(m[1])];
+    return !!(e && /^(?:платежник|оператор)(?:\s|$)/i.test(str(e[2])));
+  }
+
+  // Лист «Младшие 12ч+» (без изменения основной группировки): тикеты любого типа (API, PSP, BT M, SMP M…)
+  // в In progress у платежников и операторов, не менявшиеся 12 часов и дольше,
+  // кроме ожидающих OP / TA / MN / agent («waiting for TA», «for MN» и т. п.).
+  function juniors12h(found, exportedAt, staff){
     var result = [], seen = Object.create(null);
-    var now = exportedAt.getTime();
     (found || []).forEach(function(f){
-      var type = norm(f.ticketType), status = norm(f.status), login = str(f.admin);
-      if(type !== 'bt m' && type !== 'smp m') return;
-      if(status !== 'in progress' && status !== 'in progress m') return;
-      if(!/^pay_mena_\d+$/i.test(login)) return;
-      if(/\bwaiting for (?:op|ta|t a|mn|agent)\b/.test(norm(f.comment))) return;
-      var date = parseDate(f.date);
-      if(!date || !isFinite(now)) return;
-      var ms = now - date.getTime();
-      if(ms < 12 * 3600000) return;
+      if(!isInProgress(f.status)) return;
+      if(!isJunior(f.admin, staff)) return;
+      if(/(?:^|\s)for (?:op|ta|t a|mn|agent)(?:\s|$)/.test(norm(f.comment))) return;
+      var hours = hoursSince(f.date, exportedAt);
+      if(hours == null || hours < 12) return;
       var id = str(f.ticketId);
       if(!id || seen[id]) return;
       seen[id] = true;
-      result.push({ticket:f, hours:ms / 3600000});
+      result.push({ticket:f, hours:hours});
     });
     return result.sort(function(a,b){
-      var aa = str(a.ticket.admin).toLowerCase(), bb = str(b.ticket.admin).toLowerCase();
-      var am = /^pay_mena_(\d+)$/.exec(aa), bm = /^pay_mena_(\d+)$/.exec(bb);
-      if(am && bm && Number(am[1]) !== Number(bm[1])) return Number(am[1]) - Number(bm[1]);
-      if(!!am !== !!bm) return am ? -1 : 1;
-      return aa.localeCompare(bb) || b.hours - a.hours || str(a.ticket.ticketId).localeCompare(str(b.ticket.ticketId));
+      var am = /^pay_mena_(\d+)$/i.exec(str(a.ticket.admin)), bm = /^pay_mena_(\d+)$/i.exec(str(b.ticket.admin));
+      return (Number(am[1]) - Number(bm[1])) || b.hours - a.hours || str(a.ticket.ticketId).localeCompare(str(b.ticket.ticketId));
     });
   }
 
   return {
-    monitoring12h: monitoring12h,
+    juniors12h: juniors12h, isJunior: isJunior, isWaiting: isWaiting, hoursSince: hoursSince,
     norm: norm, normalizeHistory: normalizeHistory, isInProgress: isInProgress,
     analyzeInProgress: analyzeInProgress, inProgressGroup: inProgressGroup,
     staffLabel: staffLabel, PAY_MENA_STAFF: PAY_MENA_STAFF,
@@ -1022,7 +1037,7 @@ window.__pm_ipf_loaded = true;
 // ════════════════════════════════════════════════════
 // КОНФИГ
 // ════════════════════════════════════════════════════
-var VERSION       = '1.5.0';
+var VERSION       = '1.6.0';
 // Confluence «Расшифровка логинов L2 PS» — тот же справочник, что у Team Helper
 var STAFF_PAGE_URL = 'https://doc.office.lan/spaces/MENA/pages/663814054/%D0%A0%D0%B0%D1%81%D1%88%D0%B8%D1%84%D1%80%D0%BE%D0%B2%D0%BA%D0%B0+%D0%BB%D0%BE%D0%B3%D0%B8%D0%BD%D0%BE%D0%B2+L2+PS';
 var STAFF_TIMEOUT  = 15000;
@@ -1820,24 +1835,27 @@ function buildXLSX(){
   var found = state.found.slice().sort(function(a, b){
     return String(a.admin).localeCompare(String(b.admin)) || String(a.ticketId).localeCompare(String(b.ticketId));
   });
-  // Отдельная первая вкладка Monitoring (тикеты остаются и на исходных листах).
-  var monitoring = Detector.monitoring12h(found, exportedAt);
+  // Часов без изменений — на всех листах, от последней строки истории до момента выгрузки
+  function hoursCell(f){ var h = Detector.hoursSince(f.date, exportedAt); return h == null ? '' : Math.floor(h * 100) / 100; }
+  // Первый лист «Младшие 12ч+» (тикеты остаются и на своих листах)
+  var JUNIORS_SHEET = 'Младшие 12ч+';
+  var juniors = Detector.juniors12h(found, exportedAt, staff.dir);
   var mhdr = ['Ticket ID','Ticket type','GEO','User ID','Subagent','Referral','Agent','Department','Admin username',
     'Сотрудник (команда // должность // ФИО)','Inside comment','Дата создания','Последнее изменение','External status','Часов без изменений'];
   var mwidths = [11, 9, 14, 12, 33, 21, 20, 13, 23, 44, 44, 22, 22, 21, 17];
-  var mrows = monitoring.map(function(item){
+  var mrows = juniors.map(function(item){
     var f = item.ticket;
     return [f.ticketId, f.ticketType, f.country, f.userId, f.subagent, f.referral, f.agent, f.department,
       f.admin, f.staff || '', f.comment, f.createdAt, f.date, f.status, Math.floor(item.hours * 100) / 100];
   });
-  makeSheet(wb, 'In progress 12ч+', mhdr, mrows, mwidths);
-  var mw = wb.Sheets['In progress 12ч+'];
-  // Фильтр на всю таблицу Monitoring.
+  makeSheet(wb, JUNIORS_SHEET, mhdr, mrows, mwidths);
+  var mw = wb.Sheets[JUNIORS_SHEET];
+  // Фильтр на всю таблицу
   mw['!autofilter'] = {ref:mw['!ref']};
   // Листы: Бот_ПК — отдельная группа с приоритетом; для остальных Waiting for и префикс Admin username.
   // Лист создаётся всегда, даже пустой, чтобы набор листов не менялся от выгрузки к выгрузке.
   var SHEETS = [
-    {key:'waiting',          name:'Waiting for',          label:'Inside comment с «waiting for»', staff:true},
+    {key:'waiting',          name:'Waiting for',          label:'Inside comment с «waiting for» / «for TA» / «for MN»', staff:true},
     {key:'pay_mena',         name:'pay_mena',             label:'Admin username pay_mena_*', staff:true},
     {key:'pay_mena_antifraud', name:'pay_mena_antifraud', label:'Admin username pay_mena_antifraud_*'},
     {key:'pay_support_mena', name:'pay_support_mena',     label:'Admin username pay_support_mena_*'},
@@ -1853,13 +1871,13 @@ function buildXLSX(){
     var hdr = ['Ticket ID','Ticket type','GEO','User ID','Subagent','Referral','Agent','Department','Admin username'];
     var widths = [11, 9, 14, 12, 33, 21, 20, 13, 26];
     if(sh.staff){ hdr.push('Сотрудник (команда // должность // ФИО)'); widths.push(44); }
-    hdr = hdr.concat(['Inside comment','Дата создания','Последнее изменение','External status']);
-    widths = widths.concat([44, 22, 22, 21]);
+    hdr = hdr.concat(['Inside comment','Дата создания','Последнее изменение','External status','Часов без изменений']);
+    widths = widths.concat([44, 22, 22, 21, 17]);
     makeSheet(wb, sh.name, hdr,
       groups[sh.key].map(function(f){
         var row = [f.ticketId, f.ticketType, f.country, f.userId, f.subagent, f.referral, f.agent, f.department, f.admin];
         if(sh.staff) row.push(f.staff || '');
-        return row.concat([f.comment, f.createdAt, f.date, f.status]);
+        return row.concat([f.comment, f.createdAt, f.date, f.status, hoursCell(f)]);
       }),
       widths
     );
