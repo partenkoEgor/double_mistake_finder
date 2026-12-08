@@ -997,13 +997,13 @@ var Detector = (function(){
 
   // Лист «Младшие 12ч+» (без изменения основной группировки): тикеты любого типа (API, PSP, BT M, SMP M…)
   // в In progress у платежников и операторов, не менявшиеся 12 часов и дольше,
-  // кроме ожидающих OP / TA / MN / agent («waiting for TA», «for MN» и т. п.).
+  // кроме ожидающих OP / TA / MN / agent / fraud («waiting for TA», «for MN», «for fraud» и т. п.).
   function juniors12h(found, exportedAt, staff){
     var result = [], seen = Object.create(null);
     (found || []).forEach(function(f){
       if(!isInProgress(f.status)) return;
       if(!isJunior(f.admin, staff)) return;
-      if(/(?:^|\s)for (?:op|ta|t a|mn|agent)(?:\s|$)/.test(norm(f.comment))) return;
+      if(/(?:^|\s)for (?:op|ta|t a|mn|agent|fraud)(?:\s|$)/.test(norm(f.comment))) return;
       var hours = hoursSince(f.date, exportedAt);
       if(hours == null || hours < 12) return;
       var id = str(f.ticketId);

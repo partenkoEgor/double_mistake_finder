@@ -190,6 +190,7 @@ test('Младшие 12ч+: любые типы тикетов у платежн
     f('4',  'SMP M', 'In progress (M)', 'pay_mena_5',   'x',              '2026-12-06 08:00:00'), // 4 ч — нет
     f('5',  'SMP M', 'In progress (M)', 'pay_mena_5',   'Waiting for TA', '2026-12-01 08:00:00'), // ждёт TA — нет
     f('6',  'BT M',  'In progress (M)', 'pay_mena_9',   'watiing for MN', '2026-12-01 08:00:00'), // ждёт MN с ошибкой — нет
+    f('12', 'API',   'In progress',     'pay_mena_9',   'Waiting for fraud', '2026-12-01 08:00:00'), // ждёт fraud — нет
     f('7',  'BT M',  'In progress (M)', 'pay_mena_159', 'x',              '2026-12-01 08:00:00'), // лид — нет
     f('8',  'BT M',  'In progress (M)', 'pay_mena_442', 'x',              '2026-12-01 08:00:00'), // мониторинг — нет
     f('9',  'BT M',  'In progress (M)', 'pay_mena_777', 'x',              '2026-12-01 08:00:00'), // нет в справочнике — нет
